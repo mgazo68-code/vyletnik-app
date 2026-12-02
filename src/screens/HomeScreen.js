@@ -168,6 +168,7 @@ export default function HomeScreen({ draft, onRecord, onManual, onOpen }) {
   const header = (
     <View>
       <Text style={styles.h1}>🥾 Výletník</Text>
+      <Text style={styles.version}>{versionText()}</Text>
 
       {draft ? (
         <View style={styles.draft}>
@@ -296,7 +297,6 @@ export default function HomeScreen({ draft, onRecord, onManual, onOpen }) {
         ListHeaderComponent={header}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        ListFooterComponent={<Text style={styles.version}>{versionText()}</Text>}
         ListEmptyComponent={
           filtered && !error ? <Text style={styles.empty}>Nic nenalezeno.</Text> : null
         }
@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
   chipText: { color: colors.text, fontSize: 13 },
   found: { color: colors.muted, fontSize: 14, fontWeight: 'normal' },
   empty: { color: colors.muted, textAlign: 'center', marginTop: 20 },
-  version: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 16 },
+  version: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: -8, marginBottom: 12 },
 });
 
 // „Výletník 1.0.3 · aktualizace 2. 12. 2026 17:05“ – podle toho poznáš, že se EAS Update stáhl
