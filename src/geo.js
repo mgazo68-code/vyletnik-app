@@ -73,6 +73,43 @@ export function photoMarkers(photos, thumb = () => null) {
     .filter(Boolean);
 }
 
+/**
+ * Čas a tempo z GPX s časy bodů (záznam z aplikace, hodinky…), jinak null.
+ * Čas v pohybu = součet časů uvnitř úseků <trkseg> (pauza v aplikaci = nový úsek);
+ * mezera mezi body delší než maxGap se počítá jako pauza – stejně jako při záznamu.
+ * Vrací { movingMs, totalMs, distance (m) }.
+ */
+export function gpxMotion(text, maxGap = 5 * 60 * 1000) {
+  const segs = text.split(/<trkseg\b/).slice(1);
+  let movingMs = 0;
+  let distance = 0;
+  let first = null;
+  let last = null;
+  for (const seg of segs) {
+    let prev = null;
+    const re = /<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>/g;
+    let m;
+    while ((m = re.exec(seg))) {
+      const lat = /\blat="([-\d.]+)"/.exec(m[1]);
+      const lon = /\blon="([-\d.]+)"/.exec(m[1]);
+      const time = /<time>\s*([^<]+?)\s*<\/time>/.exec(m[2]);
+      if (!lat || !lon || !time) continue;
+      const p = { lat: parseFloat(lat[1]), lng: parseFloat(lon[1]), t: Date.parse(time[1]) };
+      if (!isFinite(p.t)) continue;
+      if (first === null || p.t < first) first = p.t;
+      if (last === null || p.t > last) last = p.t;
+      if (prev) {
+        const dt = p.t - prev.t;
+        if (dt > 0 && dt <= maxGap) movingMs += dt;
+        distance += haversine(prev, p);
+      }
+      prev = p;
+    }
+  }
+  if (first === null || movingMs < 60000) return null; // méně než minuta – nemá smysl
+  return { movingMs, totalMs: last - first, distance };
+}
+
 export function formatDuration(ms) {
   const s = Math.floor(ms / 1000);
   const h = Math.floor(s / 3600);

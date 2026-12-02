@@ -10,7 +10,7 @@ import Button from '../components/Button';
 import PhotoViewer from '../components/PhotoViewer';
 import TrackMap from '../components/TrackMap';
 import { SERVER } from '../config';
-import { parseGpx, photoMarkers } from '../geo';
+import { formatDuration, formatPace, gpxMotion, parseGpx, photoMarkers } from '../geo';
 import { enqueuePhotos, getItem, pendingPhotosFor, sync, useOutbox } from '../outbox';
 import { pickPhotos, takePhoto } from '../photos';
 import { colors } from '../theme';
@@ -18,6 +18,7 @@ import { colors } from '../theme';
 export default function DetailScreen({ id, summary, onBack }) {
   const [trip, setTrip] = useState(null);
   const [coords, setCoords] = useState([]);
+  const [motion, setMotion] = useState(null); // čas v pohybu a tempo z časů v GPX
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(null);
@@ -29,15 +30,25 @@ export default function DetailScreen({ id, summary, onBack }) {
 
   // Trasa: ze serveru, jinak z telefonu (ukládají se rovnou body, ne celý GPX)
   const loadTrack = async (gpx) => {
-    if (!gpx) return setCoords([]);
+    if (!gpx) {
+      setMotion(null);
+      return setCoords([]);
+    }
     const key = 'track-' + gpx;
+    const motionKey = 'motion-' + gpx;
     try {
-      const c = parseGpx(await getGpxText(gpx));
+      const text = await getGpxText(gpx);
+      const c = parseGpx(text);
+      const mo = gpxMotion(text);
       setCoords(c);
+      setMotion(mo);
       saveCached(key, c);
+      saveCached(motionKey, mo);
     } catch {
       const cached = await loadCached(key);
+      const cachedMotion = await loadCached(motionKey);
       setCoords(cached?.data || []);
+      setMotion(cachedMotion?.data || null);
     }
   };
 
@@ -156,6 +167,16 @@ export default function DetailScreen({ id, summary, onBack }) {
             {trip.ele_min != null ? (
               <Text style={styles.line}>
                 <Text style={styles.b}>Výška: </Text>{trip.ele_min}–{trip.ele_max} m · ↓ {trip.descent} m
+              </Text>
+            ) : null}
+            {motion ? (
+              <Text style={styles.line}>
+                <Text style={styles.b}>Čas: </Text>
+                {formatDuration(motion.movingMs)} v pohybu
+                {motion.totalMs - motion.movingMs >= 60000 ? ` (celkem ${formatDuration(motion.totalMs)})` : ''}
+                {' · '}
+                <Text style={styles.b}>Tempo ⌀: </Text>
+                {formatPace(motion.movingMs, motion.distance)}
               </Text>
             ) : null}
             {trip.description ? <Text style={[styles.line, { marginTop: 8 }]}>{trip.description}</Text> : null}
