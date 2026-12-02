@@ -9,6 +9,7 @@ import Button from '../components/Button';
 import LocationPicker from '../components/LocationPicker';
 import TrackMap from '../components/TrackMap';
 import { formatDuration, photoMarkers, toGpx, todayIso, trackDistance } from '../geo';
+import { confirmDiscardDraft } from '../discardDraft';
 import { useLocations } from '../locations';
 import { pickPhotos, takePhoto } from '../photos';
 import { createdTripId, enqueueTrip, getItem, sync, useOutbox } from '../outbox';
@@ -17,7 +18,7 @@ import { colors } from '../theme';
 
 // Uložení výletu: výlet se zařadí do fronty v telefonu (outbox.js) a hned se zkusí odeslat.
 // Když server není dostupný, zůstane ve frontě a odešle se sám, jakmile to půjde.
-export default function SaveScreen({ draft, onSaved, onQueued, onCancel }) {
+export default function SaveScreen({ draft, onSaved, onQueued, onCancel, onDiscarded }) {
   const points = draft?.points || [];
   const [photos, setPhotos] = useState(draft?.photos || []);
   const { locations, error: locError, savedAt: locSavedAt, reload: loadLocs } = useLocations();
@@ -188,7 +189,18 @@ export default function SaveScreen({ draft, onSaved, onQueued, onCancel }) {
               <Text style={styles.busyText}>{outbox.progress || busy}</Text>
             </View>
           ) : (
-            <Button title="💾 Uložit" onPress={save} style={{ marginTop: 20 }} />
+            <>
+              <Button title="💾 Uložit" onPress={save} style={{ marginTop: 20 }} />
+              {draft && (
+                <Button
+                  title="🗑 Zahodit záznam (neukládat)"
+                  small
+                  color={colors.red}
+                  onPress={() => confirmDiscardDraft({ ...draft, photos }, onDiscarded)}
+                  style={{ marginTop: 12 }}
+                />
+              )}
+            </>
           )}
         </ScrollView>
       </KeyboardAvoidingView>

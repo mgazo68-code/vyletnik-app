@@ -55,6 +55,7 @@ export default function App() {
         onRecord={() => setScreen({ name: 'record', draft })}
         onManual={() => setScreen({ name: 'save', draft: null })}
         onOpen={(id, summary) => setScreen({ name: 'detail', id, summary })}
+        onDiscarded={goHome}
       />
     );
   } else if (screen?.name === 'record') {
@@ -76,6 +77,7 @@ export default function App() {
         }}
         onSaved={(id) => setScreen({ name: 'detail', id, fromSave: true })}
         onQueued={goHome}
+        onDiscarded={goHome}
       />
     );
   } else if (screen?.name === 'detail') {

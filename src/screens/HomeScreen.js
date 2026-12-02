@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { fileUrl, getTrip, getTrips, getYears } from '../api';
 import { CachedImage, formatSavedAt, loadCached, prefetchTrips, saveCached } from '../cache';
 import Button from '../components/Button';
+import { confirmDiscardDraft } from '../discardDraft';
 import { formatKm, trackDistance } from '../geo';
 import { removeItem, retryFailed, sync, useOutbox } from '../outbox';
 import { colors } from '../theme';
@@ -29,7 +30,7 @@ function filterLocal(list, { q, year }) {
   });
 }
 
-export default function HomeScreen({ draft, onRecord, onManual, onOpen }) {
+export default function HomeScreen({ draft, onRecord, onManual, onOpen, onDiscarded }) {
   const [trips, setTrips] = useState([]);
   const [error, setError] = useState(null);
   const [savedAt, setSavedAt] = useState(null); // seznam je z mezipaměti (offline)
@@ -181,6 +182,14 @@ export default function HomeScreen({ draft, onRecord, onManual, onOpen }) {
             color={colors.orange}
             onPress={onRecord}
           />
+          {draft.status !== 'recording' && (
+            <Button
+              title="🗑 Zahodit záznam"
+              small
+              color={colors.red}
+              onPress={() => confirmDiscardDraft(draft, onDiscarded)}
+            />
+          )}
         </View>
       ) : (
         <Button title="● Nahrávat nový výlet" onPress={onRecord} style={styles.mainBtn} />
