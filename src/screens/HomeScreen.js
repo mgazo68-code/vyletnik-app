@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fileUrl, getTrip, getTrips, getYears } from '../api';
 import { CachedImage, formatSavedAt, loadCached, prefetchTrips, saveCached } from '../cache';
@@ -294,6 +296,7 @@ export default function HomeScreen({ draft, onRecord, onManual, onOpen }) {
         ListHeaderComponent={header}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        ListFooterComponent={<Text style={styles.version}>{versionText()}</Text>}
         ListEmptyComponent={
           filtered && !error ? <Text style={styles.empty}>Nic nenalezeno.</Text> : null
         }
@@ -355,7 +358,16 @@ const styles = StyleSheet.create({
   chipText: { color: colors.text, fontSize: 13 },
   found: { color: colors.muted, fontSize: 14, fontWeight: 'normal' },
   empty: { color: colors.muted, textAlign: 'center', marginTop: 20 },
+  version: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 16 },
 });
+
+// „Výletník 1.0.3 · aktualizace 2. 12. 2026 17:05“ – podle toho poznáš, že se EAS Update stáhl
+function versionText() {
+  const v = `Výletník ${Constants.expoConfig?.version ?? ''}`;
+  if (!Updates.isEnabled) return `${v} · vývojová verze`;
+  if (Updates.isEmbeddedLaunch || !Updates.createdAt) return `${v} · verze z instalace`;
+  return `${v} · aktualizace ${formatSavedAt(Updates.createdAt.getTime())}`;
+}
 
 function Chip({ label, active, onPress }) {
   return (

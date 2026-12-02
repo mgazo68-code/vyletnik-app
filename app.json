@@ -2,14 +2,14 @@
   "expo": {
     "name": "Výletník",
     "slug": "vyletnik",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#070c11",
     "android": {
       "package": "cz.milux.vyletnik",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#070c11",
         "foregroundImage": "./assets/icon.png"
@@ -24,7 +24,10 @@
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "plugins": [
       [
@@ -56,6 +59,9 @@
       "eas": {
         "projectId": "30914e5b-c159-4686-8594-851c9fb0ed62"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/30914e5b-c159-4686-8594-851c9fb0ed62"
     }
   }
 }
