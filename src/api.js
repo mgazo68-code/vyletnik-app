@@ -33,7 +33,14 @@ async function request(path, options = {}, timeoutMs = 15000) {
 
 export const fileUrl = (path) => (path ? SERVER + path : null);
 
-export const getTrips = (offset = 0, limit = 40) => request(`trips.php?limit=${limit}&offset=${offset}`);
+// filter: { q, year } – hledaný text (bez ohledu na diakritiku) a rok
+export function getTrips(offset = 0, limit = 40, filter = {}) {
+  let url = `trips.php?limit=${limit}&offset=${offset}`;
+  if (filter.q) url += `&q=${encodeURIComponent(filter.q)}`;
+  if (filter.year) url += `&year=${filter.year}`;
+  return request(url);
+}
+export const getYears = () => request('years.php');
 export const getTrip = (id) => request(`trip.php?id=${id}`);
 export const getLocations = () => request('locations.php');
 
