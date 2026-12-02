@@ -64,6 +64,8 @@ export default function DetailScreen({ id, onBack }) {
   };
 
   const photoUris = (trip?.photos || []).map((p) => fileUrl(p.url));
+  // mřížka ukazuje malé náhledy, plná velikost se stahuje až v prohlížeči fotek
+  const thumbUris = (trip?.photos || []).map((p) => fileUrl(p.thumb || p.url));
   const point = trip?.lat != null && trip?.lng != null ? [trip.lat, trip.lng] : null;
 
   return (
@@ -108,7 +110,7 @@ export default function DetailScreen({ id, onBack }) {
 
             <Text style={styles.h2}>Fotky ({photoUris.length})</Text>
             <View style={styles.grid}>
-              {photoUris.map((u, i) => (
+              {thumbUris.map((u, i) => (
                 <Pressable key={u} onPress={() => setViewer(i)} style={styles.cell}>
                   <Image source={{ uri: u }} style={styles.photo} />
                 </Pressable>
@@ -137,7 +139,7 @@ export default function DetailScreen({ id, onBack }) {
           </>
         )}
       </ScrollView>
-      <PhotoViewer uris={photoUris} index={viewer} onClose={() => setViewer(null)} />
+      <PhotoViewer uris={photoUris} thumbs={thumbUris} index={viewer} onClose={() => setViewer(null)} />
     </SafeAreaView>
   );
 }
