@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { API, SERVER } from './config';
 
 async function request(path, options = {}, timeoutMs = 20000) {
@@ -7,7 +8,8 @@ async function request(path, options = {}, timeoutMs = 20000) {
   try {
     res = await fetch(API + path, { ...options, signal: controller.signal });
   } catch (e) {
-    throw new Error('Server není dostupný. Je v telefonu zapnutý Tailscale?');
+    const reason = e?.name === 'AbortError' ? 'vypršel časový limit' : e?.message || String(e);
+    throw new Error(`Spojení se serverem selhalo (${reason}). Je v telefonu zapnutý Tailscale?`);
   } finally {
     clearTimeout(timer);
   }
@@ -35,11 +37,19 @@ export function createTrip(fields) {
   return request('trip_create.php', { method: 'POST', body: form }, 60000);
 }
 
-export function uploadPhoto(tripId, uri) {
+// Fotka se posílá jako base64 text – přikládání souboru do FormData na Androidu selhávalo
+// ještě před odesláním požadavku.
+export async function uploadPhoto(tripId, uri) {
+  let data;
+  try {
+    data = await new File(uri).base64();
+  } catch (e) {
+    throw new Error(`Fotku se nepodařilo načíst z telefonu (${e?.message || e}).`);
+  }
   const form = new FormData();
   form.append('trip_id', String(tripId));
-  form.append('photo', { uri, name: 'photo.jpg', type: 'image/jpeg' });
-  return request('trip_photos.php', { method: 'POST', body: form }, 120000);
+  form.append('photo_base64', data);
+  return request('trip_photos.php', { method: 'POST', body: form }, 180000);
 }
 
 export async function getGpxText(path) {

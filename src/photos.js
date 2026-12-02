@@ -14,7 +14,9 @@ async function prepare(asset) {
   }
   const ref = await ctx.renderAsync();
   const result = await ref.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
-  return { uri: result.uri };
+  // některé verze vracejí holou cestu bez schématu – doplnit file://
+  const out = result.uri.startsWith('/') ? 'file://' + result.uri : result.uri;
+  return { uri: out };
 }
 
 export async function takePhoto() {
