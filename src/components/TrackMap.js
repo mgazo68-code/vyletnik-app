@@ -21,7 +21,7 @@ background:#3498db;box-shadow:0 1px 4px rgba(0,0,0,.5);display:flex;align-items:
 var map = L.map('map', { zoomControl: true }).setView([49.8, 15.5], 7);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
 var line = L.polyline([], { color: 'red', weight: 4 }).addTo(map);
-var marker = null, fitted = false, photoLayer = L.layerGroup().addTo(map), photoKey = '';
+var marker = null, fitted = false, fitKey = '', photoLayer = L.layerGroup().addTo(map), photoKey = '';
 function photoIcon(p) {
   var el = document.createElement('div');
   el.className = 'ph';
@@ -54,12 +54,21 @@ window.update = function (coords, point, follow, photos) {
   if (follow && last) {
     map.setView(last, fitted ? map.getZoom() : 16);
     fitted = true;
-  } else if (!fitted) {
+  } else if (!follow) {
+    // Přizpůsobit výřez celému obsahu – znovu pokaždé, když obsah přibude
+    // (detail nejdřív ukáže bod výletu a trasa se dotáhne až potom).
+    var key = (coords ? coords.length : 0) + '|' + JSON.stringify(point || null) + '|' + photoKey;
+    if (key === fitKey) return;
     var b = L.latLngBounds([]);
     if (coords && coords.length > 1) b.extend(line.getBounds());
     if (last) b.extend(last);
     (photos || []).forEach(function (p) { b.extend([p.lat, p.lng]); });
-    if (b.isValid()) { map.fitBounds(b, { padding: [24, 24], maxZoom: 15 }); fitted = true; }
+    if (b.isValid()) {
+      map.invalidateSize(); // WebView mohl při startu mapy mít ještě jinou velikost
+      map.fitBounds(b, { padding: [24, 24], maxZoom: 15 });
+      fitted = true;
+      fitKey = key;
+    }
   }
 };
 </script></body></html>`;
