@@ -5,12 +5,15 @@
  * - V Expo Go: pozadí není k dispozici, poloha se sleduje jen s otevřenou aplikací.
  * Body se ukládají do AsyncStorage (klíč POINTS) hned po každé dávce,
  * aby se nic neztratilo, když Android aplikaci ukončí.
+ * Výška bodu (ele) je nadmořská – GPS hlásí výšku nad elipsoidem, přepočet je v geoid.js.
+ * Body s msl: 1 už jsou přepočtené (starší záznamy se přepočtou při načtení).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { haversine } from './geo';
+import { mslAltitude } from './geoid';
 
 export const TASK = 'vyletnik-location';
 const POINTS = 'vyletnik.points';
@@ -32,6 +35,12 @@ export async function loadPoints() {
     try {
       const raw = await AsyncStorage.getItem(POINTS);
       cache = raw ? JSON.parse(raw) : [];
+      for (const p of cache) {
+        if (!p.msl) {
+          p.ele = mslAltitude(p.lat, p.lng, p.ele);
+          p.msl = 1;
+        }
+      }
     } catch {
       cache = [];
     }
@@ -54,7 +63,14 @@ export function appendLocations(locations) {
         const c = loc.coords;
         lastAccuracy = c.accuracy;
         if (c.accuracy != null && c.accuracy > MAX_ACCURACY) continue;
-        const p = { lat: c.latitude, lng: c.longitude, ele: c.altitude ?? null, time: loc.timestamp, seg: s };
+        const p = {
+          lat: c.latitude,
+          lng: c.longitude,
+          ele: mslAltitude(c.latitude, c.longitude, c.altitude ?? null),
+          msl: 1,
+          time: loc.timestamp,
+          seg: s,
+        };
         const last = pts[pts.length - 1];
         if (last && last.seg === s && haversine(last, p) < MIN_STEP) continue;
         pts.push(p);
