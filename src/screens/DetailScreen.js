@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, BackHandler, Image, Linking, Pressable, RefreshControl,
+  ActivityIndicator, Alert, BackHandler, Image, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { deleteTrip, fileUrl, getGpxText, getTrip } from '../api';
 import { CachedImage, forgetTrip, formatSavedAt, loadCached, localUri, saveCached } from '../cache';
 import Button from '../components/Button';
+import ElevationProfile from '../components/ElevationProfile';
 import PhotoViewer from '../components/PhotoViewer';
 import TrackMap from '../components/TrackMap';
-import { SERVER } from '../config';
-import { formatDuration, formatPace, gpxMotion, parseGpx, photoMarkers } from '../geo';
+import {
+  elevationProfile, formatDuration, formatPace, gpxMotion, parseGpx, parseGpxPoints, photoMarkers, trackDistance,
+} from '../geo';
 import { enqueuePhotos, getItem, pendingPhotosFor, removeItemsForTrip, sync, useOutbox } from '../outbox';
 import { pickPhotos, takePhoto } from '../photos';
 import { colors } from '../theme';
@@ -19,6 +21,7 @@ export default function DetailScreen({ id, summary, onBack, onEdit }) {
   const [trip, setTrip] = useState(null);
   const [coords, setCoords] = useState([]);
   const [motion, setMotion] = useState(null); // čas v pohybu a tempo z časů v GPX
+  const [profile, setProfile] = useState(null); // výškový profil { bars, km } z výšek v GPX
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(null);
@@ -32,23 +35,32 @@ export default function DetailScreen({ id, summary, onBack, onEdit }) {
   const loadTrack = async (gpx) => {
     if (!gpx) {
       setMotion(null);
+      setProfile(null);
       return setCoords([]);
     }
     const key = 'track-' + gpx;
     const motionKey = 'motion-' + gpx;
+    const profileKey = 'profile-' + gpx;
     try {
       const text = await getGpxText(gpx);
       const c = parseGpx(text);
       const mo = gpxMotion(text);
+      const pts = parseGpxPoints(text);
+      const bars = elevationProfile(pts);
+      const pr = bars ? { bars, km: trackDistance(pts) / 1000 } : null;
       setCoords(c);
       setMotion(mo);
+      setProfile(pr);
       saveCached(key, c);
       saveCached(motionKey, mo);
+      saveCached(profileKey, pr);
     } catch {
       const cached = await loadCached(key);
       const cachedMotion = await loadCached(motionKey);
+      const cachedProfile = await loadCached(profileKey);
       setCoords(cached?.data || []);
       setMotion(cachedMotion?.data || null);
+      setProfile(cachedProfile?.data || null);
     }
   };
 
@@ -219,6 +231,9 @@ export default function DetailScreen({ id, summary, onBack, onEdit }) {
                 style={styles.map}
               />
             )}
+            {profile ? (
+              <ElevationProfile profile={profile.bars} distanceKm={profile.km} live={false} height={90} style={styles.profile} />
+            ) : null}
 
             <Text style={styles.h2}>
               Fotky ({partial ? trip.photo_count || 0 : photoUris.length}){pending.length ? ` + ${pending.length} čeká na odeslání` : ''}
@@ -258,13 +273,6 @@ export default function DetailScreen({ id, summary, onBack, onEdit }) {
               style={{ marginTop: 16 }}
             />
             <Button
-              title="Otevřít na webu"
-              small
-              color={colors.card}
-              onPress={() => Linking.openURL(`${SERVER}detail.php?id=${trip.id}`)}
-              style={{ marginTop: 8 }}
-            />
-            <Button
               title="🗑 Smazat výlet"
               small
               color={colors.red}
@@ -302,6 +310,7 @@ const styles = StyleSheet.create({
   line: { color: colors.text, fontSize: 15, marginBottom: 4 },
   b: { fontWeight: 'bold' },
   map: { height: 300, marginTop: 12 },
+  profile: { marginTop: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3 },
   cell: { width: '33.33%', padding: 3 },
   photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 6, backgroundColor: colors.card },

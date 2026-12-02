@@ -51,6 +51,23 @@ export function toGpx(points, name) {
   );
 }
 
+/** Body trasy z GPX s výškou a číslem úseku: [{ lat, lng, ele, seg }] (pro výškový profil). */
+export function parseGpxPoints(text) {
+  const out = [];
+  text.split(/<trkseg\b/).slice(1).forEach((seg, i) => {
+    const re = /<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>/g;
+    let m;
+    while ((m = re.exec(seg))) {
+      const lat = /\blat="([-\d.]+)"/.exec(m[1]);
+      const lon = /\blon="([-\d.]+)"/.exec(m[1]);
+      if (!lat || !lon) continue;
+      const ele = /<ele>\s*(-?[\d.]+)\s*<\/ele>/.exec(m[2]);
+      out.push({ lat: parseFloat(lat[1]), lng: parseFloat(lon[1]), ele: ele ? parseFloat(ele[1]) : null, seg: i });
+    }
+  });
+  return out;
+}
+
 /** Body trasy z GPX textu jako [[lat, lng], ...]. */
 export function parseGpx(text) {
   const out = [];

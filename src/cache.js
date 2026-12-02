@@ -53,7 +53,7 @@ export async function saveCached(key, data) {
 /** Po smazání výletu: zahodit jeho detail a vyřadit ho z uloženého seznamu. */
 export async function forgetTrip(id, gpx) {
   const keys = ['trip-' + id];
-  if (gpx) keys.push('track-' + gpx, 'motion-' + gpx);
+  if (gpx) keys.push('track-' + gpx, 'motion-' + gpx, 'profile-' + gpx);
   for (const k of keys) {
     try {
       const f = new File(DATA, safe(k) + '.json');

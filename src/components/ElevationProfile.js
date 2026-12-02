@@ -6,8 +6,11 @@ import { colors } from '../theme';
 const MIN_RANGE = 30; // m – rovinu nezvětšovat tak, aby šum GPS vypadal jako kopce
 
 // Výškový profil trasy ze sloupečků (výška podle ujeté vzdálenosti).
-export default function ElevationProfile({ points, height = 64, style }) {
-  const profile = useMemo(() => elevationProfile(points), [points]);
+// points = body trasy, nebo rovnou hotový profile (pole výšek z elevationProfile).
+// live: poslední sloupec zvýrazněný (aktuální poloha při záznamu); distanceKm: popisek délky.
+export default function ElevationProfile({ points, profile: given, height = 64, live = true, distanceKm, style }) {
+  const computed = useMemo(() => (given ? null : elevationProfile(points)), [points, given]);
+  const profile = given || computed;
   if (!profile) return null;
 
   const vals = profile.filter((v) => v != null);
@@ -30,13 +33,16 @@ export default function ElevationProfile({ points, height = 64, style }) {
               styles.bar,
               v == null
                 ? { height: 0 }
-                : { height: scale(v), backgroundColor: i === profile.length - 1 ? colors.greenText : colors.blue },
+                : { height: scale(v), backgroundColor: live && i === profile.length - 1 ? colors.greenText : colors.blue },
             ]}
           />
         ))}
       </View>
       <Text style={[styles.label, styles.top]}>{Math.round(Math.max(...vals))} m</Text>
       <Text style={[styles.label, styles.bottom]}>{Math.round(Math.min(...vals))} m</Text>
+      {distanceKm != null ? (
+        <Text style={[styles.label, styles.bottom, styles.right]}>{String(distanceKm.toFixed(1)).replace('.', ',')} km</Text>
+      ) : null}
     </View>
   );
 }
@@ -48,4 +54,5 @@ const styles = StyleSheet.create({
   label: { position: 'absolute', left: 8, color: colors.text, fontSize: 11, textShadowColor: '#000', textShadowRadius: 3 },
   top: { top: 4 },
   bottom: { bottom: 4 },
+  right: { left: undefined, right: 8 },
 });
