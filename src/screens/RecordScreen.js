@@ -4,8 +4,9 @@ import * as Location from 'expo-location';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../components/Button';
+import ElevationProfile from '../components/ElevationProfile';
 import TrackMap from '../components/TrackMap';
-import { formatDuration, formatKm, trackAscent, trackDistance } from '../geo';
+import { formatDuration, formatKm, formatPace, trackDistance, trackElevation } from '../geo';
 import { takePhoto } from '../photos';
 import { clearDraft, saveDraft } from '../storage';
 import { isExpoGo, isTracking, loadPoints, MAX_ACCURACY, startTracking, stopTracking, subscribe } from '../tracking';
@@ -167,7 +168,8 @@ export default function RecordScreen({ initialDraft, onFinish, onExit }) {
 
   const coords = useMemo(() => points.map((p) => [p.lat, p.lng]), [points]);
   const distance = useMemo(() => trackDistance(points), [points]);
-  const ascent = useMemo(() => trackAscent(points), [points]);
+  const elev = useMemo(() => trackElevation(points), [points]);
+  const ms = elapsed();
   const lastEle = points.length ? points[points.length - 1].ele : null;
 
   return (
@@ -180,11 +182,14 @@ export default function RecordScreen({ initialDraft, onFinish, onExit }) {
       </View>
 
       <View style={styles.stats}>
-        <Stat label="Čas" value={formatDuration(elapsed())} />
+        <Stat label="Čas v pohybu" value={formatDuration(ms)} />
         <Stat label="Vzdálenost" value={formatKm(distance)} green />
-        <Stat label="Stoupání" value={`↑ ${ascent} m`} />
+        <Stat label="Tempo ⌀" value={formatPace(ms, distance)} />
         <Stat label="Výška" value={lastEle != null ? `${Math.round(lastEle)} m` : '–'} />
+        <Stat label="Stoupání" value={`↑ ${elev.ascent} m`} />
+        <Stat label="Klesání" value={`↓ ${elev.descent} m`} />
       </View>
+      <ElevationProfile points={points} height={48} style={styles.profile} />
       <Text style={styles.gps}>
         GPS: {accuracy == null ? (status === 'recording' ? 'hledám signál…' : '–') : `přesnost ±${Math.round(accuracy)} m`}
         {accuracy != null && accuracy > MAX_ACCURACY ? ' (slabý signál, body se nezapisují)' : ''}
@@ -240,9 +245,10 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   title: { color: colors.text, fontSize: 20, fontWeight: 'bold' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  stat: { width: '48.5%', backgroundColor: colors.card, borderRadius: 8, padding: 10, alignItems: 'center' },
+  stat: { width: '32%', flexGrow: 1, backgroundColor: colors.card, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 4, alignItems: 'center' },
   statLabel: { color: colors.muted, fontSize: 12 },
-  statValue: { color: colors.text, fontSize: 22, fontWeight: 'bold', marginTop: 2 },
+  statValue: { color: colors.text, fontSize: 18, fontWeight: 'bold', marginTop: 2 },
+  profile: { marginTop: 6 },
   gps: { color: colors.muted, fontSize: 12, marginVertical: 6, textAlign: 'center' },
   map: { flex: 1, minHeight: 200 },
   strip: { flexGrow: 0, marginTop: 8 },

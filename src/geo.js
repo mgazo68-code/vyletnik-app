@@ -78,16 +78,63 @@ export function todayIso(date = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Stoupání v metrech – stejná metoda s prahem 7 m jako na serveru (gpx_utils.php). */
-export function trackAscent(points, threshold = 7) {
+/**
+ * Stoupání a klesání v metrech – stejná metoda s prahem 7 m jako na serveru (gpx_utils.php):
+ * změna se započítá, až když se výška od posledního bodu odchýlí aspoň o práh (potlačí šum GPS).
+ */
+export function trackElevation(points, threshold = 7) {
   let ascent = 0;
+  let descent = 0;
   let ref = null;
+  let min = null;
+  let max = null;
   for (const p of points) {
     if (p.ele == null) continue;
+    if (min === null || p.ele < min) min = p.ele;
+    if (max === null || p.ele > max) max = p.ele;
     if (ref === null) { ref = p.ele; continue; }
     const d = p.ele - ref;
     if (d >= threshold) { ascent += d; ref = p.ele; }
-    else if (d <= -threshold) ref = p.ele;
+    else if (d <= -threshold) { descent -= d; ref = p.ele; }
   }
-  return Math.round(ascent);
+  return { ascent: Math.round(ascent), descent: Math.round(descent), min, max };
+}
+
+export const trackAscent = (points, threshold = 7) => trackElevation(points, threshold).ascent;
+
+/** Průměrné tempo „m:ss /km“ z času v pohybu a vzdálenosti. */
+export function formatPace(ms, meters) {
+  if (meters < 50 || ms < 1000) return '–';
+  const secPerKm = Math.round(ms / 1000 / (meters / 1000));
+  if (secPerKm >= 6000) return '–'; // přes 100 min/km – stojíš
+  return `${Math.floor(secPerKm / 60)}:${String(secPerKm % 60).padStart(2, '0')} /km`;
+}
+
+/**
+ * Výškový profil: výška podle ujeté vzdálenosti, zprůměrovaná do `buckets` dílů.
+ * Vrací pole výšek (null = díl bez údaje), nebo null, když výšky chybí.
+ */
+export function elevationProfile(points, buckets = 60) {
+  const withEle = [];
+  let d = 0;
+  for (let i = 0; i < points.length; i++) {
+    if (i > 0 && points[i].seg === points[i - 1].seg) d += haversine(points[i - 1], points[i]);
+    if (points[i].ele != null) withEle.push({ d, ele: points[i].ele });
+  }
+  if (withEle.length < 2 || d <= 0) return null;
+  const sum = new Array(buckets).fill(0);
+  const cnt = new Array(buckets).fill(0);
+  for (const p of withEle) {
+    const b = Math.min(buckets - 1, Math.floor((p.d / d) * buckets));
+    sum[b] += p.ele;
+    cnt[b]++;
+  }
+  // díly bez bodu doplnit předchozí hodnotou, ať profil nemá díry
+  const out = [];
+  let last = null;
+  for (let i = 0; i < buckets; i++) {
+    if (cnt[i]) last = sum[i] / cnt[i];
+    out.push(last);
+  }
+  return out;
 }
