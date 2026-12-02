@@ -44,6 +44,18 @@ export const getYears = () => request('years.php');
 export const getTrip = (id) => request(`trip.php?id=${id}`);
 export const getLocations = () => request('locations.php');
 
+/**
+ * Úprava výletu (jen online). fields jako u createTrip – prázdná hodnota údaj smaže.
+ * deletePhotos = id fotek ke smazání. Vrací aktuální detail výletu (jako getTrip).
+ */
+export function updateTrip(id, fields, deletePhotos = []) {
+  const form = new FormData();
+  form.append('id', String(id));
+  Object.entries(fields).forEach(([k, v]) => form.append(k, v == null ? '' : String(v)));
+  if (deletePhotos.length) form.append('delete_photos', deletePhotos.join(','));
+  return request('trip_update.php', { method: 'POST', body: form });
+}
+
 /** Smaže celý výlet i s fotkami a trasou (jen online). */
 export function deleteTrip(id) {
   const form = new FormData();

@@ -15,7 +15,7 @@ import { enqueuePhotos, getItem, pendingPhotosFor, removeItemsForTrip, sync, use
 import { pickPhotos, takePhoto } from '../photos';
 import { colors } from '../theme';
 
-export default function DetailScreen({ id, summary, onBack }) {
+export default function DetailScreen({ id, summary, onBack, onEdit }) {
   const [trip, setTrip] = useState(null);
   const [coords, setCoords] = useState([]);
   const [motion, setMotion] = useState(null); // čas v pohybu a tempo z časů v GPX
@@ -251,11 +251,18 @@ export default function DetailScreen({ id, summary, onBack }) {
             )}
 
             <Button
-              title="Otevřít na webu (editace)"
+              title="✏️ Upravit výlet"
+              color={colors.blue}
+              onPress={() => onEdit(trip)}
+              disabled={partial || !!busy}
+              style={{ marginTop: 16 }}
+            />
+            <Button
+              title="Otevřít na webu"
               small
               color={colors.card}
               onPress={() => Linking.openURL(`${SERVER}detail.php?id=${trip.id}`)}
-              style={{ marginTop: 16 }}
+              style={{ marginTop: 8 }}
             />
             <Button
               title="🗑 Smazat výlet"

@@ -3,6 +3,7 @@ import { ActivityIndicator, AppState, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import DetailScreen from './src/screens/DetailScreen';
+import EditScreen from './src/screens/EditScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import RecordScreen from './src/screens/RecordScreen';
 import SaveScreen from './src/screens/SaveScreen';
@@ -11,7 +12,7 @@ import { subscribeOutbox, sync } from './src/outbox';
 import { loadDraft } from './src/storage';
 import { colors } from './src/theme';
 
-// Jednoduchá navigace: home → record → save → detail
+// Jednoduchá navigace: home → record → save → detail → edit
 export default function App() {
   const [screen, setScreen] = useState(null); // { name, ...params }
   const [draft, setDraft] = useState(null);
@@ -78,7 +79,17 @@ export default function App() {
       />
     );
   } else if (screen?.name === 'detail') {
-    content = <DetailScreen id={screen.id} summary={screen.summary} onBack={goHome} />;
+    content = (
+      <DetailScreen
+        id={screen.id}
+        summary={screen.summary}
+        onBack={goHome}
+        onEdit={(trip) => setScreen({ name: 'edit', id: screen.id, summary: screen.summary, trip })}
+      />
+    );
+  } else if (screen?.name === 'edit') {
+    const back = () => setScreen({ name: 'detail', id: screen.id, summary: screen.summary });
+    content = <EditScreen trip={screen.trip} onDone={back} onCancel={back} />;
   }
 
   return (

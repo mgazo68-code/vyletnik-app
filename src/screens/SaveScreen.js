@@ -4,12 +4,12 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getLocations } from '../api';
-import { formatSavedAt, loadCached, saveCached } from '../cache';
+import { formatSavedAt } from '../cache';
 import Button from '../components/Button';
 import LocationPicker from '../components/LocationPicker';
 import TrackMap from '../components/TrackMap';
 import { formatDuration, photoMarkers, toGpx, todayIso, trackDistance } from '../geo';
+import { useLocations } from '../locations';
 import { pickPhotos, takePhoto } from '../photos';
 import { createdTripId, enqueueTrip, getItem, sync, useOutbox } from '../outbox';
 import { clearDraft, loadLastLocation, saveDraft, saveLastLocation } from '../storage';
@@ -20,9 +20,7 @@ import { colors } from '../theme';
 export default function SaveScreen({ draft, onSaved, onQueued, onCancel }) {
   const points = draft?.points || [];
   const [photos, setPhotos] = useState(draft?.photos || []);
-  const [locations, setLocations] = useState([]);
-  const [locError, setLocError] = useState(null);
-  const [locSavedAt, setLocSavedAt] = useState(null); // lokality z mezipaměti (offline)
+  const { locations, error: locError, savedAt: locSavedAt, reload: loadLocs } = useLocations();
   const [locationId, setLocationId] = useState(null);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(todayIso(draft?.startedAt || new Date()));
@@ -37,30 +35,13 @@ export default function SaveScreen({ draft, onSaved, onQueued, onCancel }) {
   const coords = useMemo(() => points.map((p) => [p.lat, p.lng]), [points]);
   const mapPhotos = useMemo(() => photoMarkers(photos), [photos]);
 
-  const loadLocs = () => {
-    setLocError(null);
-    const use = async (list) => {
-      setLocations(list);
-      const last = await loadLastLocation();
-      if (last && list.some((l) => l.id === last)) setLocationId((v) => v ?? last);
-    };
-    (async () => {
-      const cached = await loadCached('locations');
-      if (cached) {
-        await use(cached.data);
-        setLocSavedAt(cached.savedAt);
-      }
-      try {
-        const list = await getLocations();
-        await use(list);
-        setLocSavedAt(null);
-        saveCached('locations', list);
-      } catch (e) {
-        if (!cached) setLocError(e.message);
-      }
-    })();
-  };
-  useEffect(loadLocs, []);
+  // předvybrat naposledy použitou lokalitu
+  useEffect(() => {
+    if (!locations.length) return;
+    loadLastLocation().then((last) => {
+      if (last && locations.some((l) => l.id === last)) setLocationId((v) => v ?? last);
+    });
+  }, [locations]);
 
   // Fotky přidané zde uložit i do rozpracovaného záznamu
   const updatePhotos = (list) => {
