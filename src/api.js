@@ -44,6 +44,13 @@ export const getYears = () => request('years.php');
 export const getTrip = (id) => request(`trip.php?id=${id}`);
 export const getLocations = () => request('locations.php');
 
+/** Smaže celý výlet i s fotkami a trasou (jen online). */
+export function deleteTrip(id) {
+  const form = new FormData();
+  form.append('id', String(id));
+  return request('trip_delete.php', { method: 'POST', body: form });
+}
+
 // clientId: ID výletu z telefonu – server podle něj pozná opakované odeslání téhož výletu
 export function createTrip(fields, clientId) {
   const form = new FormData();

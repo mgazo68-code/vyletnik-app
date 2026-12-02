@@ -130,6 +130,16 @@ export async function removeItem(id) {
   await persist();
 }
 
+/** Po smazání výletu: zahodit fotky, které k němu ještě čekají na odeslání. */
+export async function removeItemsForTrip(tripId) {
+  await load();
+  const drop = items.filter((i) => i.kind === 'photos' && i.tripId === tripId);
+  if (!drop.length) return;
+  drop.forEach(removeFiles);
+  items = items.filter((i) => !drop.includes(i));
+  await persist();
+}
+
 /** Zrušit chybu u položek, aby se příští synchronizace pokusila znovu. */
 export async function retryFailed() {
   await load();

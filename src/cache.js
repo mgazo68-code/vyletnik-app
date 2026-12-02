@@ -50,6 +50,22 @@ export async function saveCached(key, data) {
   }
 }
 
+/** Po smazání výletu: zahodit jeho detail a vyřadit ho z uloženého seznamu. */
+export async function forgetTrip(id, gpx) {
+  const keys = ['trip-' + id];
+  if (gpx) keys.push('track-' + gpx, 'motion-' + gpx);
+  for (const k of keys) {
+    try {
+      const f = new File(DATA, safe(k) + '.json');
+      if (f.exists) f.delete();
+    } catch {
+      // nevadí
+    }
+  }
+  const list = await loadCached('trips');
+  if (list?.data) await saveCached('trips', list.data.filter((t) => t.id !== id));
+}
+
 /**
  * Stáhne do telefonu detaily výletů, které tam ještě nejsou (na pozadí, po jednom).
  * fetchTrip = getTrip z api.js. Při nedostupném serveru skončí.

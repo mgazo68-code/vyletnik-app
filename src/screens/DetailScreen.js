@@ -4,14 +4,14 @@ import {
   ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { fileUrl, getGpxText, getTrip } from '../api';
-import { CachedImage, formatSavedAt, loadCached, localUri, saveCached } from '../cache';
+import { deleteTrip, fileUrl, getGpxText, getTrip } from '../api';
+import { CachedImage, forgetTrip, formatSavedAt, loadCached, localUri, saveCached } from '../cache';
 import Button from '../components/Button';
 import PhotoViewer from '../components/PhotoViewer';
 import TrackMap from '../components/TrackMap';
 import { SERVER } from '../config';
 import { formatDuration, formatPace, gpxMotion, parseGpx, photoMarkers } from '../geo';
-import { enqueuePhotos, getItem, pendingPhotosFor, sync, useOutbox } from '../outbox';
+import { enqueuePhotos, getItem, pendingPhotosFor, removeItemsForTrip, sync, useOutbox } from '../outbox';
 import { pickPhotos, takePhoto } from '../photos';
 import { colors } from '../theme';
 
@@ -121,6 +121,35 @@ export default function DetailScreen({ id, summary, onBack }) {
     }
   };
 
+  // Smazání celého výletu – jen se spojením na server, po potvrzení
+  const remove = () => {
+    const count = partial ? trip?.photo_count || 0 : trip?.photos?.length || 0;
+    const doDelete = async () => {
+      setBusy('Mažu výlet…');
+      try {
+        await deleteTrip(id);
+      } catch (e) {
+        setBusy(null);
+        // už smazaný (třeba na webu) – jen uklidit telefon
+        if (!/nenalezen/i.test(e.message)) {
+          return Alert.alert('Smazání se nepovedlo', e.temporary ? 'Server není dostupný. Výlet lze smazat jen online.' : e.message);
+        }
+      }
+      await forgetTrip(id, trip?.gpx);
+      await removeItemsForTrip(id);
+      setBusy(null);
+      onBack();
+    };
+    Alert.alert(
+      'Smazat výlet?',
+      `„${trip?.title || ''}“ se smaže ze serveru včetně ${count} fotek a GPX trasy. Nelze vrátit zpět.`,
+      [
+        { text: 'Zrušit', style: 'cancel' },
+        { text: 'Smazat', style: 'destructive', onPress: doDelete },
+      ]
+    );
+  };
+
   const photoUris = (trip?.photos || []).map((p) => fileUrl(p.url));
   // mřížka ukazuje malé náhledy, plná velikost se stahuje až v prohlížeči fotek
   const thumbUris = (trip?.photos || []).map((p) => fileUrl(p.thumb || p.url));
@@ -227,6 +256,14 @@ export default function DetailScreen({ id, summary, onBack }) {
               color={colors.card}
               onPress={() => Linking.openURL(`${SERVER}detail.php?id=${trip.id}`)}
               style={{ marginTop: 16 }}
+            />
+            <Button
+              title="🗑 Smazat výlet"
+              small
+              color={colors.red}
+              onPress={remove}
+              disabled={!!busy}
+              style={{ marginTop: 24 }}
             />
           </>
         )}
