@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, BackHandler, Image, Linking, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, View,
@@ -10,7 +10,7 @@ import Button from '../components/Button';
 import PhotoViewer from '../components/PhotoViewer';
 import TrackMap from '../components/TrackMap';
 import { SERVER } from '../config';
-import { parseGpx } from '../geo';
+import { parseGpx, photoMarkers } from '../geo';
 import { enqueuePhotos, getItem, pendingPhotosFor, sync, useOutbox } from '../outbox';
 import { pickPhotos, takePhoto } from '../photos';
 import { colors } from '../theme';
@@ -115,6 +115,8 @@ export default function DetailScreen({ id, summary, onBack }) {
   const thumbUris = (trip?.photos || []).map((p) => fileUrl(p.thumb || p.url));
   const viewerThumbs = thumbUris.map(localUri); // v prohlížeči náhledy z telefonu, pokud je máme
   const point = trip?.lat != null && trip?.lng != null ? [trip.lat, trip.lng] : null;
+  // fotky s polohou jako značky na mapě – klepnutí otevře fotku
+  const mapPhotos = useMemo(() => photoMarkers(trip?.photos, (p) => fileUrl(p.thumb || p.url)), [trip]);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -158,8 +160,14 @@ export default function DetailScreen({ id, summary, onBack }) {
             ) : null}
             {trip.description ? <Text style={[styles.line, { marginTop: 8 }]}>{trip.description}</Text> : null}
 
-            {(coords.length > 1 || point) && (
-              <TrackMap coords={coords} point={coords.length > 1 ? null : point} style={styles.map} />
+            {(coords.length > 1 || point || mapPhotos.length > 0) && (
+              <TrackMap
+                coords={coords}
+                point={coords.length > 1 ? null : point}
+                photos={mapPhotos}
+                onPhotoPress={setViewer}
+                style={styles.map}
+              />
             )}
 
             <Text style={styles.h2}>

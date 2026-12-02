@@ -9,7 +9,7 @@
  * přerušeném spojení na serveru nic nezdvojí.
  *
  * Položka: { id, kind: 'trip' | 'photos', title, createdAt, tripId, fields?, hasGpx?,
- *            photos: [{ id, uri, done, error? }], error }
+ *            photos: [{ id, uri, lat, lng, takenAt, done, error? }], error }
  */
 import { useEffect, useState } from 'react';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -79,12 +79,13 @@ const gpxFile = (id) => new File(DIR, `${id}.gpx`);
 
 // Fotku zkopírovat do úložiště aplikace – soubory z fotoaparátu/úprav leží v mezipaměti,
 // kterou může Android kdykoli vyčistit.
-async function keepPhoto(uri) {
+// Poloha a čas pořízení jdou s fotkou dál na server (mapa výletu).
+async function keepPhoto({ uri, lat = null, lng = null, takenAt = null }) {
   const id = newId();
   ensureDir();
   const dest = new File(DIR, `${id}.jpg`);
   await new File(uri).copy(dest);
-  return { id, uri: dest.uri, done: false };
+  return { id, uri: dest.uri, lat, lng, takenAt, done: false };
 }
 
 function removeFiles(item) {
@@ -100,7 +101,7 @@ export async function enqueueTrip({ fields, gpxText, photos }) {
   ensureDir();
   if (gpxText) await gpxFile(id).write(gpxText);
   const kept = [];
-  for (const p of photos || []) kept.push(await keepPhoto(p.uri));
+  for (const p of photos || []) kept.push(await keepPhoto(p));
   items.push({
     id, kind: 'trip', title: fields.title, createdAt: Date.now(),
     tripId: null, fields, hasGpx: !!gpxText, photos: kept, error: null,
@@ -114,7 +115,7 @@ export async function enqueuePhotos(tripId, title, photos) {
   await load();
   const id = newId();
   const kept = [];
-  for (const p of photos) kept.push(await keepPhoto(p.uri));
+  for (const p of photos) kept.push(await keepPhoto(p));
   items.push({ id, kind: 'photos', title, createdAt: Date.now(), tripId, photos: kept, error: null });
   await persist();
   return id;
@@ -211,7 +212,7 @@ async function sendItem(item) {
     if (p.done || p.error) continue;
     setState({ progress: `${label}: fotka ${i + 1} z ${total}…` });
     try {
-      await uploadPhoto(item.tripId, p.uri, p.id);
+      await uploadPhoto(item.tripId, p.uri, p.id, p);
       p.done = true;
     } catch (e) {
       if (!e.localFile) throw e;

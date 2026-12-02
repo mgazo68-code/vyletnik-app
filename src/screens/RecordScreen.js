@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import ElevationProfile from '../components/ElevationProfile';
 import TrackMap from '../components/TrackMap';
-import { formatDuration, formatKm, formatPace, trackDistance, trackElevation } from '../geo';
+import { formatDuration, formatKm, formatPace, photoMarkers, trackDistance, trackElevation } from '../geo';
 import { takePhoto } from '../photos';
 import { clearDraft, saveDraft } from '../storage';
 import { isExpoGo, isTracking, loadPoints, MAX_ACCURACY, startTracking, stopTracking, subscribe } from '../tracking';
@@ -169,6 +169,7 @@ export default function RecordScreen({ initialDraft, onFinish, onExit }) {
   const coords = useMemo(() => points.map((p) => [p.lat, p.lng]), [points]);
   const distance = useMemo(() => trackDistance(points), [points]);
   const elev = useMemo(() => trackElevation(points), [points]);
+  const mapPhotos = useMemo(() => photoMarkers(photos), [photos]); // pořízené fotky jako 📷 na mapě
   const ms = elapsed();
   const lastEle = points.length ? points[points.length - 1].ele : null;
 
@@ -195,7 +196,7 @@ export default function RecordScreen({ initialDraft, onFinish, onExit }) {
         {accuracy != null && accuracy > MAX_ACCURACY ? ' (slabý signál, body se nezapisují)' : ''}
       </Text>
 
-      <TrackMap coords={coords} follow={status === 'recording'} style={styles.map} />
+      <TrackMap coords={coords} photos={mapPhotos} follow={status === 'recording'} style={styles.map} />
 
       {photos.length > 0 && (
         <ScrollView horizontal style={styles.strip} contentContainerStyle={{ gap: 6 }}>

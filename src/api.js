@@ -56,7 +56,8 @@ export function createTrip(fields, clientId) {
 
 // Fotka se posílá jako base64 text – přikládání souboru do FormData na Androidu selhávalo
 // ještě před odesláním požadavku.
-export async function uploadPhoto(tripId, uri, clientId) {
+// meta: { lat, lng, takenAt } – poloha a čas pořízení pro značku na mapě výletu
+export async function uploadPhoto(tripId, uri, clientId, meta = {}) {
   let data;
   try {
     data = await new File(uri).base64();
@@ -69,6 +70,11 @@ export async function uploadPhoto(tripId, uri, clientId) {
   form.append('trip_id', String(tripId));
   form.append('photo_base64', data);
   if (clientId) form.append('client_id', clientId);
+  if (meta.lat != null && meta.lng != null) {
+    form.append('lat', String(meta.lat));
+    form.append('lng', String(meta.lng));
+  }
+  if (meta.takenAt) form.append('taken_at', String(meta.takenAt));
   return request('trip_photos.php', { method: 'POST', body: form }, 180000);
 }
 

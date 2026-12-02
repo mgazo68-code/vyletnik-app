@@ -9,7 +9,7 @@ import { formatSavedAt, loadCached, saveCached } from '../cache';
 import Button from '../components/Button';
 import LocationPicker from '../components/LocationPicker';
 import TrackMap from '../components/TrackMap';
-import { formatDuration, toGpx, todayIso, trackDistance } from '../geo';
+import { formatDuration, photoMarkers, toGpx, todayIso, trackDistance } from '../geo';
 import { pickPhotos, takePhoto } from '../photos';
 import { createdTripId, enqueueTrip, getItem, sync, useOutbox } from '../outbox';
 import { clearDraft, loadLastLocation, saveDraft, saveLastLocation } from '../storage';
@@ -35,6 +35,7 @@ export default function SaveScreen({ draft, onSaved, onQueued, onCancel }) {
   const outbox = useOutbox();
 
   const coords = useMemo(() => points.map((p) => [p.lat, p.lng]), [points]);
+  const mapPhotos = useMemo(() => photoMarkers(photos), [photos]);
 
   const loadLocs = () => {
     setLocError(null);
@@ -153,7 +154,7 @@ export default function SaveScreen({ draft, onSaved, onQueued, onCancel }) {
 
           {coords.length > 1 && (
             <>
-              <TrackMap coords={coords} style={styles.map} />
+              <TrackMap coords={coords} photos={mapPhotos} style={styles.map} />
               <Text style={styles.info}>
                 {points.length} bodů trasy · čas v pohybu {formatDuration(draft?.activeMs || 0)}
               </Text>

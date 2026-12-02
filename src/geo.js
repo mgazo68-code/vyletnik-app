@@ -63,6 +63,16 @@ export function parseGpx(text) {
   return out;
 }
 
+/**
+ * Značky fotek pro TrackMap: jen fotky s polohou; index = pořadí v původním seznamu.
+ * thumb(p) vrací URL náhledu (nebo null – na mapě pak ikona 📷).
+ */
+export function photoMarkers(photos, thumb = () => null) {
+  return (photos || [])
+    .map((p, index) => (p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng, thumb: thumb(p), index } : null))
+    .filter(Boolean);
+}
+
 export function formatDuration(ms) {
   const s = Math.floor(ms / 1000);
   const h = Math.floor(s / 3600);
