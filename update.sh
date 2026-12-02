@@ -16,4 +16,4 @@ fi
 if [ -n "$(git status --porcelain)" ]; then
   echo "Pozor: v projektu jsou necommitnuté změny – odešlou se také."
 fi
-exec ./eas.sh update --channel apk --platform android --message "$1" --non-interactive
+exec ./eas.sh update --channel apk --environment preview --platform android --message "$1" --non-interactive
