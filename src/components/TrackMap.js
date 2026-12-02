@@ -2,13 +2,15 @@ import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { SERVER } from '../config';
+import { LEAFLET_CSS, LEAFLET_JS } from '../vendor/leaflet';
 
 // Mapa (Leaflet + OpenStreetMap, stejně jako na webu) v WebView.
+// Leaflet je přibalený v aplikaci – bez sítě se trasa vykreslí aspoň na prázdném podkladu.
 // coords: [[lat, lng], ...]; point: [lat, lng] pro výlet bez trasy; follow: centrovat na poslední bod.
 const html = `<!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>${LEAFLET_CSS}</style>
+<script>${LEAFLET_JS}</script>
 <style>html,body,#map{margin:0;height:100%;background:#0d1b26}</style>
 </head><body><div id="map"></div><script>
 var map = L.map('map', { zoomControl: true }).setView([49.8, 15.5], 7);

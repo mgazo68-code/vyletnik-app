@@ -1,43 +1,83 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, BackHandler, Image, Linking, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { fileUrl, getGpxText, getTrip, uploadPhoto } from '../api';
+import { fileUrl, getGpxText, getTrip } from '../api';
+import { CachedImage, formatSavedAt, loadCached, localUri, saveCached } from '../cache';
 import Button from '../components/Button';
 import PhotoViewer from '../components/PhotoViewer';
 import TrackMap from '../components/TrackMap';
 import { SERVER } from '../config';
 import { parseGpx } from '../geo';
+import { enqueuePhotos, getItem, pendingPhotosFor, sync, useOutbox } from '../outbox';
 import { pickPhotos, takePhoto } from '../photos';
 import { colors } from '../theme';
 
-export default function DetailScreen({ id, onBack }) {
+export default function DetailScreen({ id, summary, onBack }) {
   const [trip, setTrip] = useState(null);
   const [coords, setCoords] = useState([]);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(null);
   const [viewer, setViewer] = useState(null);
+  const [savedAt, setSavedAt] = useState(null); // údaje z mezipaměti (offline)
+  const [partial, setPartial] = useState(false); // offline a bez uloženého detailu – jen údaje ze seznamu
+  const outbox = useOutbox();
+  const pending = pendingPhotosFor(outbox.items, id);
+
+  // Trasa: ze serveru, jinak z telefonu (ukládají se rovnou body, ne celý GPX)
+  const loadTrack = async (gpx) => {
+    if (!gpx) return setCoords([]);
+    const key = 'track-' + gpx;
+    try {
+      const c = parseGpx(await getGpxText(gpx));
+      setCoords(c);
+      saveCached(key, c);
+    } catch {
+      const cached = await loadCached(key);
+      setCoords(cached?.data || []);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const key = 'trip-' + id;
+    const cached = await loadCached(key);
+    if (cached) {
+      setTrip((t) => t ?? cached.data);
+      setSavedAt((v) => v ?? cached.savedAt);
+    }
     try {
       const t = await getTrip(id);
       setTrip(t);
-      if (t.gpx) {
-        getGpxText(t.gpx).then((txt) => setCoords(parseGpx(txt))).catch(() => setCoords([]));
-      } else setCoords([]);
+      setSavedAt(null);
+      setPartial(false);
+      saveCached(key, t);
+      loadTrack(t.gpx);
     } catch (e) {
-      setError(e.message);
+      if (cached && e.temporary) {
+        setSavedAt(cached.savedAt);
+        loadTrack(cached.data.gpx);
+      } else if (summary && e.temporary) {
+        setTrip((t) => t ?? { ...summary, photos: [] });
+        setPartial(true);
+      } else setError(e.message);
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, summary]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(); }, [load]);
+
+  // Když se z fronty odešlou fotky k tomuto výletu, načíst detail znovu
+  const prevPending = useRef(pending.length);
+  useEffect(() => {
+    if (pending.length < prevPending.current) load();
+    prevPending.current = pending.length;
+  }, [pending.length, load]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -48,14 +88,21 @@ export default function DetailScreen({ id, onBack }) {
     return () => sub.remove();
   }, [onBack, viewer]);
 
+  // Fotky jdou přes frontu – bez serveru počkají v telefonu a odešlou se později
   const addPhotos = async (fn) => {
     try {
       const list = await fn();
-      for (let i = 0; i < list.length; i++) {
-        setBusy(`Nahrávám fotku ${i + 1} z ${list.length}…`);
-        await uploadPhoto(id, list[i].uri);
+      if (!list.length) return;
+      setBusy('Ukládám fotky…');
+      const itemId = await enqueuePhotos(id, trip?.title || '', list);
+      setBusy('Odesílám fotky…');
+      await sync();
+      const left = getItem(itemId);
+      if (left?.error) {
+        Alert.alert('Fotky se neodeslaly', `${left.error}\n\nZůstaly v telefonu na úvodní obrazovce mezi neodeslanými.`);
+      } else if (left) {
+        Alert.alert('Fotky čekají', 'Server teď není dostupný. Fotky se odešlou automaticky, jakmile bude spojení.');
       }
-      if (list.length) await load();
     } catch (e) {
       Alert.alert('Fotka', e.message);
     } finally {
@@ -66,6 +113,7 @@ export default function DetailScreen({ id, onBack }) {
   const photoUris = (trip?.photos || []).map((p) => fileUrl(p.url));
   // mřížka ukazuje malé náhledy, plná velikost se stahuje až v prohlížeči fotek
   const thumbUris = (trip?.photos || []).map((p) => fileUrl(p.thumb || p.url));
+  const viewerThumbs = thumbUris.map(localUri); // v prohlížeči náhledy z telefonu, pokud je máme
   const point = trip?.lat != null && trip?.lng != null ? [trip.lat, trip.lng] : null;
 
   return (
@@ -80,6 +128,12 @@ export default function DetailScreen({ id, onBack }) {
         </View>
 
         {error && <Text style={styles.error}>{error}</Text>}
+        {savedAt ? <Text style={styles.offline}>Offline – údaje z {formatSavedAt(savedAt)}</Text> : null}
+        {partial ? (
+          <Text style={styles.offline}>
+            Offline – podrobnosti tohoto výletu nejsou v telefonu, zobrazuji jen údaje ze seznamu.
+          </Text>
+        ) : null}
         {!trip && !error && <ActivityIndicator color={colors.green} style={{ marginTop: 40 }} />}
 
         {trip && (
@@ -108,12 +162,21 @@ export default function DetailScreen({ id, onBack }) {
               <TrackMap coords={coords} point={coords.length > 1 ? null : point} style={styles.map} />
             )}
 
-            <Text style={styles.h2}>Fotky ({photoUris.length})</Text>
+            <Text style={styles.h2}>
+              Fotky ({partial ? trip.photo_count || 0 : photoUris.length}){pending.length ? ` + ${pending.length} čeká na odeslání` : ''}
+            </Text>
+            {partial && trip.photo_count ? <Text style={styles.offline}>Fotky se zobrazí, až bude server dostupný.</Text> : null}
             <View style={styles.grid}>
               {thumbUris.map((u, i) => (
                 <Pressable key={u} onPress={() => setViewer(i)} style={styles.cell}>
-                  <Image source={{ uri: u }} style={styles.photo} />
+                  <CachedImage uri={u} style={styles.photo} />
                 </Pressable>
+              ))}
+              {pending.map((p) => (
+                <View key={p.id} style={styles.cell}>
+                  <Image source={{ uri: p.uri }} style={[styles.photo, styles.pendingPhoto]} />
+                  <Text style={styles.pendingMark}>⏳</Text>
+                </View>
               ))}
             </View>
 
@@ -139,7 +202,7 @@ export default function DetailScreen({ id, onBack }) {
           </>
         )}
       </ScrollView>
-      <PhotoViewer uris={photoUris} thumbs={thumbUris} index={viewer} onClose={() => setViewer(null)} />
+      <PhotoViewer uris={photoUris} thumbs={viewerThumbs} index={viewer} onClose={() => setViewer(null)} />
     </SafeAreaView>
   );
 }
@@ -172,6 +235,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, marginTop: 12 },
   flex: { flex: 1 },
   error: { color: colors.red, marginVertical: 12 },
+  offline: { color: colors.orange, marginBottom: 12 },
+  pendingPhoto: { opacity: 0.5 },
+  pendingMark: { position: 'absolute', right: 8, bottom: 6, fontSize: 18 },
   busy: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   busyText: { color: colors.text, fontSize: 16 },
 });

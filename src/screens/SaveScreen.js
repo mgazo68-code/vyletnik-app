@@ -4,22 +4,25 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { createTrip, getLocations, uploadPhoto } from '../api';
+import { getLocations } from '../api';
+import { formatSavedAt, loadCached, saveCached } from '../cache';
 import Button from '../components/Button';
 import LocationPicker from '../components/LocationPicker';
 import TrackMap from '../components/TrackMap';
 import { formatDuration, toGpx, todayIso, trackDistance } from '../geo';
 import { pickPhotos, takePhoto } from '../photos';
+import { createdTripId, enqueueTrip, getItem, sync, useOutbox } from '../outbox';
 import { clearDraft, loadLastLocation, saveDraft, saveLastLocation } from '../storage';
 import { colors } from '../theme';
 
-// Uložení výletu na server: nejdřív výlet s trasou, pak fotky po jedné.
-// Když nahrávání fotek selže, výlet už existuje – opakování pošle jen zbývající fotky.
-export default function SaveScreen({ draft, onSaved, onCancel }) {
+// Uložení výletu: výlet se zařadí do fronty v telefonu (outbox.js) a hned se zkusí odeslat.
+// Když server není dostupný, zůstane ve frontě a odešle se sám, jakmile to půjde.
+export default function SaveScreen({ draft, onSaved, onQueued, onCancel }) {
   const points = draft?.points || [];
   const [photos, setPhotos] = useState(draft?.photos || []);
   const [locations, setLocations] = useState([]);
   const [locError, setLocError] = useState(null);
+  const [locSavedAt, setLocSavedAt] = useState(null); // lokality z mezipaměti (offline)
   const [locationId, setLocationId] = useState(null);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(todayIso(draft?.startedAt || new Date()));
@@ -29,20 +32,32 @@ export default function SaveScreen({ draft, onSaved, onCancel }) {
     points.length > 1 ? (trackDistance(points) / 1000).toFixed(2) : ''
   );
   const [busy, setBusy] = useState(null); // text průběhu
-  const [tripId, setTripId] = useState(null);
-  const [uploaded, setUploaded] = useState(0);
+  const outbox = useOutbox();
 
   const coords = useMemo(() => points.map((p) => [p.lat, p.lng]), [points]);
 
   const loadLocs = () => {
     setLocError(null);
-    getLocations()
-      .then(async (list) => {
-        setLocations(list);
-        const last = await loadLastLocation();
-        if (last && list.some((l) => l.id === last)) setLocationId((v) => v ?? last);
-      })
-      .catch((e) => setLocError(e.message));
+    const use = async (list) => {
+      setLocations(list);
+      const last = await loadLastLocation();
+      if (last && list.some((l) => l.id === last)) setLocationId((v) => v ?? last);
+    };
+    (async () => {
+      const cached = await loadCached('locations');
+      if (cached) {
+        await use(cached.data);
+        setLocSavedAt(cached.savedAt);
+      }
+      try {
+        const list = await getLocations();
+        await use(list);
+        setLocSavedAt(null);
+        saveCached('locations', list);
+      } catch (e) {
+        if (!cached) setLocError(e.message);
+      }
+    })();
   };
   useEffect(loadLocs, []);
 
@@ -70,22 +85,19 @@ export default function SaveScreen({ draft, onSaved, onCancel }) {
     }
   };
 
-  const removePhoto = (i) => {
-    if (tripId && i < uploaded) return; // už je na serveru
-    updatePhotos(photos.filter((_, j) => j !== i));
-  };
+  const removePhoto = (i) => updatePhotos(photos.filter((_, j) => j !== i));
 
   const save = async () => {
     if (!title.trim()) return Alert.alert('Chybí údaj', 'Vyplň název výletu.');
     if (!locationId) return Alert.alert('Chybí údaj', 'Vyber lokalitu.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return Alert.alert('Chybí údaj', 'Datum zadej ve tvaru RRRR-MM-DD.');
 
-    let id = tripId;
+    setBusy('Ukládám výlet do telefonu…');
+    let itemId;
     try {
-      if (!id) {
-        setBusy('Ukládám výlet…');
-        const first = points[0];
-        const res = await createTrip({
+      const first = points[0];
+      itemId = await enqueueTrip({
+        fields: {
           title: title.trim(),
           date,
           location_id: locationId,
@@ -94,27 +106,40 @@ export default function SaveScreen({ draft, onSaved, onCancel }) {
           distance: distance.replace(',', '.'),
           lat: first?.lat,
           lng: first?.lng,
-          gpx_text: points.length > 1 ? toGpx(points, title.trim()) : '',
-        });
-        id = res.id;
-        setTripId(id);
-        saveLastLocation(locationId);
-      }
-      for (let i = uploaded; i < photos.length; i++) {
-        setBusy(`Nahrávám fotku ${i + 1} z ${photos.length}…`);
-        await uploadPhoto(id, photos[i].uri);
-        setUploaded(i + 1);
-      }
-      await clearDraft();
-      setBusy(null);
-      onSaved(id);
+        },
+        gpxText: points.length > 1 ? toGpx(points, title.trim()) : '',
+        photos,
+      });
+      saveLastLocation(locationId);
+      if (draft) await clearDraft(); // výlet je bezpečně ve frontě (i s kopiemi fotek)
     } catch (e) {
       setBusy(null);
-      Alert.alert(
-        'Uložení se nepovedlo',
-        e.message + (id ? '\n\nVýlet je uložený, chybí jen část fotek. Zkus „Uložit“ znovu.' : '')
-      );
+      return Alert.alert('Uložení se nepovedlo', e.message);
     }
+
+    setBusy('Odesílám na server…');
+    await sync();
+    setBusy(null);
+    const item = getItem(itemId); // null = vše odesláno
+    const tripId = createdTripId(itemId) ?? item?.tripId;
+    if (tripId) {
+      if (item) {
+        Alert.alert(
+          'Fotky čekají',
+          item.error || 'Výlet je na serveru, ale některé fotky se zatím neodeslaly. Odešlou se automaticky.'
+        );
+      }
+      return onSaved(tripId);
+    }
+
+    const failed = item?.error;
+    Alert.alert(
+      failed ? 'Server výlet nepřijal' : 'Uloženo v telefonu',
+      failed
+        ? `${failed}\n\nVýlet zůstal v telefonu na úvodní obrazovce mezi neodeslanými.`
+        : 'Server teď není dostupný. Výlet se odešle automaticky, jakmile bude spojení.'
+    );
+    onQueued();
   };
 
   return (
@@ -147,6 +172,7 @@ export default function SaveScreen({ draft, onSaved, onCancel }) {
           ) : (
             <LocationPicker locations={locations} value={locationId} onChange={setLocationId} />
           )}
+          {locSavedAt ? <Text style={styles.info}>Offline – seznam lokalit z {formatSavedAt(locSavedAt)}</Text> : null}
 
           <Text style={styles.label}>Datum * (RRRR-MM-DD)</Text>
           <TextInput style={styles.input} value={date} onChangeText={setDate} keyboardType="numbers-and-punctuation" />
@@ -165,7 +191,6 @@ export default function SaveScreen({ draft, onSaved, onCancel }) {
             {photos.map((p, i) => (
               <Pressable key={p.uri + i} onLongPress={() => removePhoto(i)}>
                 <Image source={{ uri: p.uri }} style={styles.thumb} />
-                {tripId && i < uploaded ? <Text style={styles.done}>✓</Text> : null}
               </Pressable>
             ))}
           </View>
@@ -178,7 +203,7 @@ export default function SaveScreen({ draft, onSaved, onCancel }) {
           {busy ? (
             <View style={styles.busy}>
               <ActivityIndicator color={colors.green} />
-              <Text style={styles.busyText}>{busy}</Text>
+              <Text style={styles.busyText}>{outbox.progress || busy}</Text>
             </View>
           ) : (
             <Button title="💾 Uložit" onPress={save} style={{ marginTop: 20 }} />
@@ -201,7 +226,6 @@ const styles = StyleSheet.create({
   textarea: { minHeight: 100, textAlignVertical: 'top' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   thumb: { width: 76, height: 76, borderRadius: 6 },
-  done: { position: 'absolute', right: 4, bottom: 2, color: colors.greenText, fontWeight: 'bold', fontSize: 18 },
   row: { flexDirection: 'row', gap: 8, marginTop: 8 },
   flex: { flex: 1 },
   errorBox: { gap: 8, marginBottom: 12 },

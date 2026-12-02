@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import DetailScreen from './src/screens/DetailScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import RecordScreen from './src/screens/RecordScreen';
 import SaveScreen from './src/screens/SaveScreen';
+import { pruneImages } from './src/cache';
+import { subscribeOutbox, sync } from './src/outbox';
 import { loadDraft } from './src/storage';
 import { colors } from './src/theme';
 
@@ -21,6 +23,23 @@ export default function App() {
 
   useEffect(() => { goHome(); }, [goHome]);
 
+  // Odesílání fronty: při startu, po návratu do aplikace a každou minutu, dokud něco čeká
+  useEffect(() => {
+    pruneImages();
+    sync();
+    let pending = false;
+    const unsub = subscribeOutbox((s) => { pending = s.items.some((i) => !i.error); });
+    const appSub = AppState.addEventListener('change', (st) => { if (st === 'active') sync(); });
+    const timer = setInterval(() => {
+      if (pending && AppState.currentState === 'active') sync();
+    }, 60000);
+    return () => {
+      unsub();
+      appSub.remove();
+      clearInterval(timer);
+    };
+  }, []);
+
   let content = (
     <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
       <ActivityIndicator color={colors.green} />
@@ -34,7 +53,7 @@ export default function App() {
         draft={draft}
         onRecord={() => setScreen({ name: 'record', draft })}
         onManual={() => setScreen({ name: 'save', draft: null })}
-        onOpen={(id) => setScreen({ name: 'detail', id })}
+        onOpen={(id, summary) => setScreen({ name: 'detail', id, summary })}
       />
     );
   } else if (screen?.name === 'record') {
@@ -55,10 +74,11 @@ export default function App() {
           setScreen({ name: 'record', draft: (await loadDraft()) || screen.draft });
         }}
         onSaved={(id) => setScreen({ name: 'detail', id, fromSave: true })}
+        onQueued={goHome}
       />
     );
   } else if (screen?.name === 'detail') {
-    content = <DetailScreen id={screen.id} onBack={goHome} />;
+    content = <DetailScreen id={screen.id} summary={screen.summary} onBack={goHome} />;
   }
 
   return (
