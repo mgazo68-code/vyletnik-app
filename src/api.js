@@ -41,6 +41,7 @@ export function getTrips(offset = 0, limit = 40, filter = {}) {
   return request(url);
 }
 export const getYears = () => request('years.php');
+export const getStats = () => request('stats.php');
 export const getTrip = (id) => request(`trip.php?id=${id}`);
 export const getLocations = () => request('locations.php');
 

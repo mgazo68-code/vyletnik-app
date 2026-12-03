@@ -7,12 +7,13 @@ import EditScreen from './src/screens/EditScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import RecordScreen from './src/screens/RecordScreen';
 import SaveScreen from './src/screens/SaveScreen';
+import StatsScreen from './src/screens/StatsScreen';
 import { pruneImages } from './src/cache';
 import { subscribeOutbox, sync } from './src/outbox';
 import { loadDraft } from './src/storage';
 import { colors } from './src/theme';
 
-// Jednoduchá navigace: home → record → save → detail → edit
+// Jednoduchá navigace: home → record → save → detail → edit; home → stats
 export default function App() {
   const [screen, setScreen] = useState(null); // { name, ...params }
   const [draft, setDraft] = useState(null);
@@ -56,8 +57,11 @@ export default function App() {
         onManual={() => setScreen({ name: 'save', draft: null })}
         onOpen={(id, summary) => setScreen({ name: 'detail', id, summary })}
         onDiscarded={goHome}
+        onStats={() => setScreen({ name: 'stats' })}
       />
     );
+  } else if (screen?.name === 'stats') {
+    content = <StatsScreen onBack={goHome} />;
   } else if (screen?.name === 'record') {
     content = (
       <RecordScreen

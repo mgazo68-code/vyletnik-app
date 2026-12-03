@@ -30,7 +30,7 @@ function filterLocal(list, { q, year }) {
   });
 }
 
-export default function HomeScreen({ draft, onRecord, onManual, onOpen, onDiscarded }) {
+export default function HomeScreen({ draft, onRecord, onManual, onOpen, onDiscarded, onStats }) {
   const [trips, setTrips] = useState([]);
   const [error, setError] = useState(null);
   const [savedAt, setSavedAt] = useState(null); // seznam je z mezipaměti (offline)
@@ -194,7 +194,10 @@ export default function HomeScreen({ draft, onRecord, onManual, onOpen, onDiscar
       ) : (
         <Button title="● Nahrávat nový výlet" onPress={onRecord} style={styles.mainBtn} />
       )}
-      <Button title="+ Přidat výlet bez záznamu" small color={colors.blue} onPress={onManual} />
+      <View style={styles.row2}>
+        <Button title="+ Přidat výlet bez záznamu" small color={colors.blue} onPress={onManual} style={{ flex: 1 }} />
+        <Button title="📊 Statistiky" small color={colors.card} onPress={onStats} style={styles.statsBtn} />
+      </View>
 
       {outbox.items.length > 0 && (
         <View style={styles.outbox}>
@@ -341,6 +344,8 @@ const styles = StyleSheet.create({
   h1: { color: colors.text, fontSize: 26, fontWeight: 'bold', textAlign: 'center', marginVertical: 12 },
   h2: { color: colors.text, fontSize: 18, fontWeight: 'bold', marginTop: 20, marginBottom: 8 },
   mainBtn: { paddingVertical: 20, marginBottom: 8 },
+  row2: { flexDirection: 'row', gap: 8 },
+  statsBtn: { borderWidth: 1, borderColor: colors.cardBorder },
   draft: { backgroundColor: colors.card, borderRadius: 8, padding: 12, gap: 10, marginBottom: 8, borderWidth: 1, borderColor: colors.orange },
   draftText: { color: colors.text },
   outbox: { backgroundColor: colors.card, borderRadius: 8, padding: 12, gap: 8, marginTop: 12, borderWidth: 1, borderColor: colors.blue },
