@@ -21,6 +21,6 @@ export default function Button({ title, onPress, color = colors.green, disabled,
 const styles = StyleSheet.create({
   btn: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   small: { paddingVertical: 9, paddingHorizontal: 12 },
-  text: { color: 'white', fontSize: 16, fontWeight: 'bold' },
+  text: { color: 'white', fontSize: 16, fontWeight: 'bold', textAlign: 'center' },
   smallText: { fontSize: 14 },
 });
