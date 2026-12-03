@@ -30,7 +30,7 @@ export default function StatsScreen({ onBack }) {
   const [savedAt, setSavedAt] = useState(null);
   const [loading, setLoading] = useState(false);
   const [metric, setMetric] = useState(METRICS[0]);
-  const [openYear, setOpenYear] = useState(null); // rok rozbalený po měsících (-1 = žádný)
+  const [openYear, setOpenYear] = useState(null); // rok rozbalený po měsících
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,11 +60,6 @@ export default function StatsScreen({ onBack }) {
       await load();
     })();
   }, [load]);
-
-  // na začátku rozbalit nejnovější rok
-  useEffect(() => {
-    if (stats && openYear == null) setOpenYear(stats.years[0]?.year ?? null);
-  }, [stats, openYear]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -126,7 +121,7 @@ export default function StatsScreen({ onBack }) {
               const open = openYear === y.year;
               return (
                 <View key={y.year} style={[styles.year, open && styles.yearOpen]}>
-                  <Pressable onPress={() => setOpenYear(open ? -1 : y.year)} style={styles.row}>
+                  <Pressable onPress={() => setOpenYear(open ? null : y.year)} style={styles.row}>
                     <Text style={styles.yearLabel}>{y.year}</Text>
                     <Bar value={y[metric.key]} max={maxYear} color={metric.color} />
                     <Text style={styles.value}>{metric.fmt(y[metric.key])}</Text>
