@@ -68,6 +68,91 @@ export function parseGpxPoints(text) {
   return out;
 }
 
+function attr(tag, name) {
+  const i = tag.indexOf(' ' + name + '="');
+  if (i < 0) return NaN;
+  const a = i + name.length + 3;
+  return parseFloat(tag.slice(a, tag.indexOf('"', a)));
+}
+
+function inner(body, name) {
+  const i = body.indexOf('<' + name + '>');
+  if (i < 0) return null;
+  const a = i + name.length + 2;
+  const b = body.indexOf('</' + name + '>', a);
+  return b < 0 ? null : body.slice(a, b).trim();
+}
+
+/**
+ * Celá trasa z GPX jedním průchodem (bez regulárních výrazů – v Hermes jsou pomalé
+ * a velký záznam z aplikace jinak na několik sekund zablokoval obrazovku).
+ * Vrací { points: [{ lat, lng, ele, seg, t }], motion } – motion jako gpxMotion().
+ */
+export function parseGpxTrack(text, maxGap = 5 * 60 * 1000) {
+  const points = [];
+  let seg = -1;
+  let pos = 0;
+  let nextSeg = text.indexOf('<trkseg', pos);
+  for (;;) {
+    const s = text.indexOf('<trkpt', pos);
+    if (s < 0) break;
+    while (nextSeg >= 0 && nextSeg < s) { seg++; nextSeg = text.indexOf('<trkseg', nextSeg + 7); }
+    const tagEnd = text.indexOf('>', s);
+    if (tagEnd < 0) break;
+    const tag = text.slice(s, tagEnd);
+    const lat = attr(tag, 'lat');
+    const lng = attr(tag, 'lon');
+    let body = '';
+    if (text[tagEnd - 1] === '/') pos = tagEnd + 1;
+    else {
+      const e = text.indexOf('</trkpt>', tagEnd);
+      body = text.slice(tagEnd + 1, e < 0 ? text.length : e);
+      pos = e < 0 ? text.length : e + 8;
+    }
+    if (!isFinite(lat) || !isFinite(lng)) continue;
+    const ele = inner(body, 'ele');
+    const time = inner(body, 'time');
+    const t = time ? Date.parse(time) : NaN;
+    points.push({ lat, lng, ele: ele != null && ele !== '' ? parseFloat(ele) : null, seg: Math.max(seg, 0), t: isFinite(t) ? t : null });
+  }
+
+  let movingMs = 0;
+  let distance = 0;
+  let first = null;
+  let last = null;
+  let prev = null;
+  for (const p of points) {
+    if (prev && prev.seg !== p.seg) prev = null;
+    if (p.t == null) continue;
+    if (first === null || p.t < first) first = p.t;
+    if (last === null || p.t > last) last = p.t;
+    if (prev) {
+      const dt = p.t - prev.t;
+      if (dt > 0 && dt <= maxGap) movingMs += dt;
+      distance += haversine(prev, p);
+    }
+    prev = p;
+  }
+  const motion = first === null || movingMs < 60000 ? null : { movingMs, totalMs: last - first, distance };
+  return { points, motion };
+}
+
+/**
+ * Body pro mapu [[lat, lng], ...] – vynechá body bližší než minMeters k předchozímu
+ * (stání na místě, hustý záznam), první a poslední bod zůstanou.
+ */
+export function mapCoords(points, minMeters = 4) {
+  const out = [];
+  let prev = null;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (prev && i < points.length - 1 && haversine(prev, p) < minMeters) continue;
+    out.push([p.lat, p.lng]);
+    prev = p;
+  }
+  return out;
+}
+
 /** Body trasy z GPX textu jako [[lat, lng], ...]. */
 export function parseGpx(text) {
   const out = [];

@@ -11,7 +11,7 @@ import ElevationProfile from '../components/ElevationProfile';
 import PhotoViewer from '../components/PhotoViewer';
 import TrackMap from '../components/TrackMap';
 import {
-  elevationProfile, formatDuration, formatPace, gpxMotion, parseGpx, parseGpxPoints, photoMarkers, trackDistance,
+  elevationProfile, formatDuration, formatPace, mapCoords, parseGpxTrack, photoMarkers, trackDistance,
 } from '../geo';
 import { enqueuePhotos, getItem, pendingPhotosFor, removeItemsForTrip, sync, useOutbox } from '../outbox';
 import { pickPhotos, takePhoto } from '../photos';
@@ -41,13 +41,26 @@ export default function DetailScreen({ id, summary, onBack, onEdit }) {
     const key = 'track-' + gpx;
     const motionKey = 'motion-' + gpx;
     const profileKey = 'profile-' + gpx;
+    const showCached = async () => {
+      const [cached, cachedMotion, cachedProfile] = await Promise.all([
+        loadCached(key), loadCached(motionKey), loadCached(profileKey),
+      ]);
+      if (!cached) return false;
+      setCoords(cached.data || []);
+      setMotion(cachedMotion?.data || null);
+      setProfile(cachedProfile?.data || null);
+      return true;
+    };
+    // Trasu z telefonu ukázat hned, ze serveru ji jen obnovit
+    const hadCache = await showCached();
     try {
       const text = await getGpxText(gpx);
-      const c = parseGpx(text);
-      const mo = gpxMotion(text);
-      const pts = parseGpxPoints(text);
-      const bars = elevationProfile(pts);
-      const pr = bars ? { bars, km: trackDistance(pts) / 1000 } : null;
+      // nechat obrazovku nejdřív vykreslit, parsování velkého GPX chvíli trvá
+      await new Promise((r) => setTimeout(r, 50));
+      const { points, motion: mo } = parseGpxTrack(text);
+      const c = mapCoords(points);
+      const bars = elevationProfile(points);
+      const pr = bars ? { bars, km: trackDistance(points) / 1000 } : null;
       setCoords(c);
       setMotion(mo);
       setProfile(pr);
@@ -55,12 +68,7 @@ export default function DetailScreen({ id, summary, onBack, onEdit }) {
       saveCached(motionKey, mo);
       saveCached(profileKey, pr);
     } catch {
-      const cached = await loadCached(key);
-      const cachedMotion = await loadCached(motionKey);
-      const cachedProfile = await loadCached(profileKey);
-      setCoords(cached?.data || []);
-      setMotion(cachedMotion?.data || null);
-      setProfile(cachedProfile?.data || null);
+      if (!hadCache) setCoords([]);
     }
   };
 
