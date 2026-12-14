@@ -92,6 +92,8 @@ export default function TrackMap({ coords, point, photos, onPhotoPress, follow =
         ref={ref}
         originWhitelist={['*']}
         source={{ html, baseUrl: SERVER }}
+        // Mapa uvnitř posouvací stránky: dotyky (posun, zoom dvěma prsty) patří mapě, ne stránce
+        nestedScrollEnabled
         onMessage={(e) => {
           try {
             const msg = JSON.parse(e.nativeEvent.data);
