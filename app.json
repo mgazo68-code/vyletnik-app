@@ -2,14 +2,14 @@
   "expo": {
     "name": "Výletník",
     "slug": "vyletnik",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#070c11",
     "android": {
       "package": "cz.milux.vyletnik",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#070c11",
         "foregroundImage": "./assets/icon.png"
